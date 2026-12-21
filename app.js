@@ -15,6 +15,8 @@ const ABI = [
   "function reports(uint256) view returns (uint256 id,address reporter,string category,string location,string description,bytes32 evidenceHash,uint8 status,uint256 createdAt)",
   "function submitReport(string category,string location,string description,bytes32 evidenceHash) returns (uint256)",
   "function updateStatus(uint256 reportId,uint8 newStatus)",
+  "function isAuthority(address account) view returns (bool)",
+  "function owner() view returns (address)",
   "event ReportSubmitted(uint256 indexed reportId,address indexed reporter,string category,string location,bytes32 evidenceHash,uint256 createdAt)",
   "event StatusUpdated(uint256 indexed reportId,uint8 status,address indexed updatedBy)"
 ];
@@ -30,6 +32,7 @@ let signer = null;
 let contract = null;
 let walletAddress = null;
 let onChainReports = [];
+let connectedIsAuthority = false;
 let toastTimer;
 
 function notify(message) {
@@ -112,6 +115,7 @@ async function initWallet() {
     $("connectBtn").textContent = shortAddress(walletAddress);
     if (contractConfigured()) {
       contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+      connectedIsAuthority = await contract.isAuthority(walletAddress);
       setChainUI(true, "Sepolia connected", "Contract configured");
       $("setupNotice").textContent = "Connected to Sepolia. Report submissions require a wallet confirmation and test ETH for gas.";
       await loadChainReports();
@@ -163,8 +167,8 @@ function renderReports() {
     const idText = isChain ? `ON-CHAIN #${r.id}` : r.id;
     const hash = r.evidenceHash || "";
     const hashMarkup = hash ? `<div class="hash-detail" hidden><strong>${isChain ? "ON-CHAIN EVIDENCE HASH" : "LOCAL EVIDENCE FINGERPRINT"}</strong><code>${escapeHTML(hash)}</code><p>${isChain ? "Stored in the smart contract on Sepolia." : "Stored only in this browser; not a blockchain transaction."}</p></div>` : "";
-    const statusControl = isChain && r.status !== "Resolved" && walletAddress && r.reporter?.toLowerCase() === walletAddress.toLowerCase()
-      ? `<button class="small-action" data-action="advance" data-id="${escapeHTML(r.id)}">Update status →</button>` : "";
+    const statusControl = isChain && r.status !== "Resolved" && connectedIsAuthority
+      ? `<button class="small-action" data-action="advance" data-id="${escapeHTML(r.id)}">Review status →</button>` : "";
     return `<article class="report-card">
       <div class="report-card-top"><span class="report-id">${escapeHTML(idText)}</span><span class="status-badge ${statusClass(r.status)}">${escapeHTML(r.status)}</span></div>
       <h4>${escapeHTML(r.category)}</h4><div class="report-location">⌖ ${escapeHTML(r.location)}</div>
